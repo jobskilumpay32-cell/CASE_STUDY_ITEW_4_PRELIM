@@ -56,6 +56,10 @@ fun AuthAndProfileScreen(
     val credentialManager = remember { CredentialManager.create(context) }
 
     fun launchGoogleSignIn() {
+        if (webClientId.isBlank()) {
+            viewModel.onGoogleSignInError("Google Web Client ID is not configured yet.")
+            return
+        }
         coroutineScope.launch {
             try {
                 val googleIdOption = GetGoogleIdOption.Builder()
@@ -216,4 +220,5 @@ fun AuthAndProfileScreen(
         Spacer(modifier = Modifier.height(8.dp))
     }
 }
+
 
