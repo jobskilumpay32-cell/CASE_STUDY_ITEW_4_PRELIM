@@ -1,10 +1,12 @@
 ﻿package com.example.groupings.feature.auth.di
 
 import android.content.Context
+import android.util.Log
 import androidx.work.WorkManager
+import com.example.groupings.feature.auth.domain.LogoutCleanupHook
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.messaging.FirebaseMessaging
-import com.example.groupings.feature.auth.domain.LogoutCleanupHook
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -17,24 +19,58 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object AuthModule {
 
-    @Provides
-    @Singleton
-    fun provideFirebaseAuth(): FirebaseAuth = FirebaseAuth.getInstance()
+    private const val TAG = "AuthModule"
+
+    private fun ensureFirebaseApp(context: Context): FirebaseApp? {
+        return try {
+            FirebaseApp.getInstance() ?: FirebaseApp.initializeApp(context)
+        } catch (_: IllegalStateException) {
+            try {
+                FirebaseApp.initializeApp(context)
+            } catch (e: Exception) {
+                Log.w(TAG, "FirebaseApp unavailable: ${e.message}")
+                null
+            }
+        }
+    }
 
     @Provides
     @Singleton
-    fun provideFirebaseMessaging(): FirebaseMessaging = FirebaseMessaging.getInstance()
+    fun provideFirebaseAuth(
+        @ApplicationContext context: Context
+    ): FirebaseAuth? {
+        return try {
+            ensureFirebaseApp(context)?.let { FirebaseAuth.getInstance(it) }
+        } catch (e: Exception) {
+            Log.w(TAG, "FirebaseAuth unavailable: ${e.message}")
+            null
+        }
+    }
 
     @Provides
     @Singleton
-    fun provideWorkManager(@ApplicationContext context: Context): WorkManager =
-        WorkManager.getInstance(context)
+    fun provideFirebaseMessaging(
+        @ApplicationContext context: Context
+    ): FirebaseMessaging? {
+        return try {
+            ensureFirebaseApp(context)?.let { FirebaseMessaging.getInstance() }
+        } catch (e: Exception) {
+            Log.w(TAG, "FirebaseMessaging unavailable: ${e.message}")
+            null
+        }
+    }
+
+    @Provides
+    @Singleton
+    fun provideWorkManager(
+        @ApplicationContext context: Context
+    ): WorkManager = WorkManager.getInstance(context)
 
     @Provides
     @Singleton
     fun provideLogoutCleanupHook(
         workManager: WorkManager,
-        firebaseMessaging: FirebaseMessaging
+        firebaseMessaging: FirebaseMessaging?
     ): LogoutCleanupHook = object : LogoutCleanupHook {
 
         override suspend fun clearLocalCache() {
@@ -47,8 +83,11 @@ object AuthModule {
         }
 
         override suspend fun deletePushToken() {
-            firebaseMessaging.deleteToken().await()
+            try {
+                firebaseMessaging?.deleteToken()?.await()
+            } catch (e: Exception) {
+                Log.w(TAG, "Skipping push token delete: ${e.message}")
+            }
         }
     }
 }
-
