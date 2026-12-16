@@ -16,8 +16,8 @@ import javax.inject.Inject
 
 data class AuthUiState(
     val isLoading: Boolean = false,
-    val errorMessage: String? = null,
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    val errorMessage: String? = null
 )
 
 @HiltViewModel
@@ -28,72 +28,122 @@ class AuthViewModel @Inject constructor(
     val currentUser: StateFlow<AuthUser?> = authRepository.currentUserFlow
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = authRepository.getCurrentUser()
+            started = SharingStarted.WhileSubscribed(2_000),
+            initialValue = authRepository.currentUser()
         )
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
+    fun clearMessages() {
+        _uiState.update { it.copy(statusMessage = null, errorMessage = null) }
+    }
+
     fun login(email: String, password: String) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, statusMessage = null) }
-            authRepository.loginWithEmail(email, password)
-                .onSuccess { _uiState.update { it.copy(isLoading = false) } }
-                .onFailure { e ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = e.message ?: "Login error") }
+            _uiState.update { it.copy(isLoading = true, statusMessage = null, errorMessage = null) }
+            authRepository.signInWithEmail(email, password)
+                .onSuccess { user ->
+                    _uiState.update {
+                        it.copy(isLoading = false, statusMessage = "Signed in as ${user.email ?: user.uid}")
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = throwable.localizedMessage ?: "Sign-in failed")
+                    }
                 }
         }
     }
 
-    fun register(email: String, password: String, displayName: String) {
+    fun register(email: String, password: String, displayName: String? = null) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, statusMessage = null) }
+            _uiState.update { it.copy(isLoading = true, statusMessage = null, errorMessage = null) }
             authRepository.registerWithEmail(email, password, displayName)
-                .onSuccess { _uiState.update { it.copy(isLoading = false) } }
-                .onFailure { e ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = e.message ?: "Sign-up error") }
+                .onSuccess { user ->
+                    _uiState.update {
+                        it.copy(isLoading = false, statusMessage = "Account created for ${user.email ?: user.uid}")
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = throwable.localizedMessage ?: "Registration failed")
+                    }
                 }
         }
     }
 
     fun onGoogleIdTokenReceived(idToken: String) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, statusMessage = null) }
+            _uiState.update { it.copy(isLoading = true, statusMessage = null, errorMessage = null) }
             authRepository.signInWithGoogleIdToken(idToken)
-                .onSuccess { _uiState.update { it.copy(isLoading = false) } }
-                .onFailure { e ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = e.message ?: "Google sign-in error") }
+                .onSuccess { user ->
+                    _uiState.update {
+                        it.copy(isLoading = false, statusMessage = "Signed in with Google as ${user.displayName ?: user.email ?: user.uid}")
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = throwable.localizedMessage ?: "Google sign-in failed")
+                    }
                 }
         }
     }
 
     fun onGoogleSignInError(message: String) {
-        _uiState.update { it.copy(isLoading = false, errorMessage = message) }
+        _uiState.update {
+            it.copy(isLoading = false, statusMessage = null, errorMessage = message)
+        }
     }
 
-    fun updateProfileName(name: String) {
+    fun updateProfileName(displayName: String) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, statusMessage = null) }
-            authRepository.updateDisplayName(name)
-                .onSuccess {
-                    _uiState.update { it.copy(isLoading = false, statusMessage = "Profile updated") }
+            _uiState.update { it.copy(isLoading = true, statusMessage = null, errorMessage = null) }
+            authRepository.updateDisplayName(displayName)
+                .onSuccess { user ->
+                    _uiState.update {
+                        it.copy(isLoading = false, statusMessage = "Updated name to ${user.displayName.orEmpty()}")
+                    }
                 }
-                .onFailure { e ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = e.message ?: "Profile update failed") }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = throwable.localizedMessage ?: "Profile update failed")
+                    }
+                }
+        }
+    }
+
+    fun sendPasswordReset(email: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, statusMessage = null, errorMessage = null) }
+            authRepository.sendPasswordReset(email)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(isLoading = false, statusMessage = "Password reset email sent.")
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = throwable.localizedMessage ?: "Password reset failed")
+                    }
                 }
         }
     }
 
     fun logout() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, statusMessage = null) }
-            authRepository.logout()
-                .onSuccess { _uiState.update { it.copy(isLoading = false) } }
-                .onFailure { e ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = e.message ?: "Logout failed") }
+            _uiState.update { it.copy(isLoading = true, statusMessage = null, errorMessage = null) }
+            authRepository.signOut()
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(isLoading = false, statusMessage = "Signed out.")
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = throwable.localizedMessage ?: "Sign-out failed")
+                    }
                 }
         }
     }
 }
-

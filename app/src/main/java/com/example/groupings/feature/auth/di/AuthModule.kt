@@ -74,7 +74,7 @@ object AuthModule {
     ): LogoutCleanupHook = object : LogoutCleanupHook {
 
         override suspend fun clearLocalCache() {
-            // TODO: Wire Lagata's Room database clearAllTables() once ready
+            // TODO: Wire Room database clearAllTables() once ready
         }
 
         override fun cancelBackgroundWork() {
